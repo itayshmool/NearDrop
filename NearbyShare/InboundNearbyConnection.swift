@@ -280,8 +280,24 @@ class InboundNearbyConnection: NearbyConnection{
 		currentState = .receivedPairedKeyResult
 	}
 	
-	private func makeFileDestinationURL(_ initialDest:URL) -> URL{
+	private static func sanitizeFileName(name:String)->String{
+		// Strip path separators and traversal components, then replace other dangerous characters
+		let lastComponent=URL(fileURLWithPath: name).lastPathComponent
+		let sanitized=lastComponent.replacingOccurrences(of: "[\\/\\\\?%\\*:\\|\"<>=]", with: "_", options: .regularExpression)
+		if sanitized.isEmpty || sanitized=="." || sanitized==".."{
+			return "unnamed_file"
+		}
+		return sanitized
+	}
+
+	private func makeFileDestinationURL(_ initialDest:URL, within directory:URL) throws -> URL{
 		var dest=initialDest
+		// Verify the resolved destination is still within the target directory
+		let resolvedDest=dest.resolvingSymlinksInPath()
+		let resolvedDir=directory.resolvingSymlinksInPath()
+		guard resolvedDest.path.hasPrefix(resolvedDir.path + "/") || resolvedDest.path==resolvedDir.path else{
+			throw NearbyError.protocolError("File destination escapes the downloads directory")
+		}
 		if FileManager.default.fileExists(atPath: dest.path){
 			var counter=1
 			var path:String
@@ -305,8 +321,9 @@ class InboundNearbyConnection: NearbyConnection{
 		if frame.v1.introduction.fileMetadata.count>0 && frame.v1.introduction.textMetadata.isEmpty{
 			let downloadsDirectory=(try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)).resolvingSymlinksInPath()
 			for file in frame.v1.introduction.fileMetadata{
-				let dest=makeFileDestinationURL(downloadsDirectory.appendingPathComponent(file.name))
-				let info=InternalFileInfo(meta: FileMetadata(name: file.name, size: file.size, mimeType: file.mimeType),
+				let safeName=InboundNearbyConnection.sanitizeFileName(name: file.name)
+				let dest=try makeFileDestinationURL(downloadsDirectory.appendingPathComponent(safeName), within: downloadsDirectory)
+				let info=InternalFileInfo(meta: FileMetadata(name: safeName, size: file.size, mimeType: file.mimeType),
 										  payloadID: file.payloadID,
 										  destinationURL: dest)
 				transferredFiles[file.payloadID]=info
@@ -327,7 +344,7 @@ class InboundNearbyConnection: NearbyConnection{
 				let downloadsDirectory=(try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)).resolvingSymlinksInPath()
 				let dateFormatter=DateFormatter()
 				dateFormatter.dateFormat="yyyy-MM-dd HH.mm.ss"
-				let dest=makeFileDestinationURL(downloadsDirectory.appendingPathComponent("\(dateFormatter.string(from: Date())).txt"))
+				let dest=try makeFileDestinationURL(downloadsDirectory.appendingPathComponent("\(dateFormatter.string(from: Date())).txt"), within: downloadsDirectory)
 				let info=InternalFileInfo(meta: FileMetadata(name: dest.lastPathComponent, size: meta.size, mimeType: "text/plain"),
 										  payloadID: meta.payloadID,
 										  destinationURL: dest)
