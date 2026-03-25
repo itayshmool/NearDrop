@@ -117,9 +117,12 @@ class InboundNearbyConnection: NearbyConnection{
 		}
 	}
 	
+	private static let allowedURLSchemes:Set<String>=["http", "https"]
+
 	override func processBytesPayload(payload: Data, id: Int64) throws -> Bool {
 		if id==textPayloadID{
-			if let urlStr=String(data: payload, encoding: .utf8), let url=URL(string: urlStr){
+			if let urlStr=String(data: payload, encoding: .utf8), let url=URL(string: urlStr),
+			   let scheme=url.scheme?.lowercased(), InboundNearbyConnection.allowedURLSchemes.contains(scheme){
 				NSWorkspace.shared.open(url)
 			}
 			try sendDisconnectionAndDisconnect()

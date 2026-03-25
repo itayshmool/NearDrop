@@ -84,7 +84,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 	func obtainUserConsent(for transfer: TransferMetadata, from device: RemoteDeviceInfo) {
 		let fileStr:String
 		if let textTitle=transfer.textDescription{
-			fileStr=textTitle
+			fileStr=String(format: NSLocalizedString("URLLink", value: "a link (%@)", comment: ""), textTitle)
 		}else if transfer.files.count==1{
 			fileStr=transfer.files[0].name
 		}else{
